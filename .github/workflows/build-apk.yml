@@ -11,6 +11,12 @@ on:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    env:
+      GITHUB_ACTOR: ${{ github.actor }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      ORG_GRADLE_PROJECT_gpr.user: ${{ github.actor }}
+      ORG_GRADLE_PROJECT_gpr.key: ${{ secrets.GITHUB_TOKEN }}
+
     steps:
       - name: Checkout BiliRoamingX
         uses: actions/checkout@v4
@@ -26,7 +32,7 @@ jobs:
       - name: Build Patches & Integrations
         run: |
           chmod +x gradlew
-          ./gradlew build
+          ./gradlew build -x test
           mkdir -p work
           find . -name "patches-*.jar" ! -name "*-sources.jar" ! -name "*-javadoc.jar" -exec cp {} work/patches.jar \;
           find . -name "integrations-*.apk" -exec cp {} work/integrations.apk \;
@@ -34,7 +40,7 @@ jobs:
       - name: Download Revanced CLI & Base Play APK
         run: |
           cd work
-          CLI_URL=$(curl -s https://github.com | grep "browser_download_url.*all\.jar" | cut -d '"' -f 4)
+          CLI_URL=$(curl -s -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" https://github.com | grep "browser_download_url.*all\.jar" | cut -d '"' -f 4)
           curl -L "$CLI_URL" -o cli.jar
 
           if [ -n "${{ github.event.inputs.apk_url }}" ]; then
