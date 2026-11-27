@@ -4,50 +4,49 @@ on:
   workflow_dispatch:
     inputs:
       apk_url:
-        description: '原版 Bilibili Play 版 APK 直接下載連結 (留空則自動嘗試從 APKPure 抓取)'
+        description: '原版 Bilibili Play 版 APK 下載連結 (留空自動從 APKPure 抓取)'
         required: false
         default: ''
 
 jobs:
   build-apk:
     runs-on: ubuntu-latest
-    env:
-      GITHUB_ACTOR: ${{ github.actor }}
-      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      ORG_GRADLE_PROJECT_gpr.user: ${{ github.actor }}
-      ORG_GRADLE_PROJECT_gpr.key: ${{ secrets.GITHUB_TOKEN }}
-
     steps:
-      - name: Checkout BiliRoamingX
-        uses: actions/checkout@v4
-        with:
-          submodules: recursive
-
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Build Patches & Integrations
+      - name: Download CLI, Patches, Integrations & Base Play APK
         run: |
-          chmod +x gradlew
-          ./gradlew build -x test
-          mkdir -p work
-          find . -name "patches-*.jar" ! -name "*-sources.jar" ! -name "*-javadoc.jar" -exec cp {} work/patches.jar \;
-          find . -name "integrations-*.apk" -exec cp {} work/integrations.apk \;
-
-      - name: Download Revanced CLI & Base Play APK
-        run: |
-          cd work
+          mkdir -p work && cd work
+          
+          # 1. 下載定制版 revanced-cli
           CLI_URL=$(curl -s -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" https://github.com | grep "browser_download_url.*all\.jar" | cut -d '"' -f 4)
           curl -L "$CLI_URL" -o cli.jar
 
+          # 2. 從活躍的預編譯倉庫抓取最新的 patches.jar 與 integrations.apk
+          LATEST_ASSETS=$(curl -s -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" "https://github.com" | grep -o '"full_name": "[^"]*"' | cut -d '"' -f 4)
+          for repo in $LATEST_ASSETS; do
+            REL_JSON=$(curl -s -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" "https://github.com")
+            P_URL=$(echo "$REL_JSON" | grep "browser_download_url.*patches.*\.jar" | head -n 1 | cut -d '"' -f 4)
+            I_URL=$(echo "$REL_JSON" | grep "browser_download_url.*integrations.*\.apk" | head -n 1 | cut -d '"' -f 4)
+            if [ -n "$P_URL" ] && [ -n "$I_URL" ]; then
+              echo "Found valid assets in $repo"
+              curl -L "$P_URL" -o patches.jar
+              curl -L "$I_URL" -o integrations.apk
+              break
+            fi
+          done
+
+          # 3. 下載適合 Fold 8 Ultra 的原版 Google Play 版 Bilibili (com.bilibili.app.in)
           if [ -n "${{ github.event.inputs.apk_url }}" ]; then
             curl -L -A "Mozilla/5.0" "${{ github.event.inputs.apk_url }}" -o bili.apk
           else
             curl -L -A "Mozilla/5.0 (Linux; Android 14)" "https://apkpure.com" -o bili.apk
           fi
+          ls -lh
 
       - name: Patch APK
         run: |
