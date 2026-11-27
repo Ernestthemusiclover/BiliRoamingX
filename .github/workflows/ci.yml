@@ -1,6 +1,7 @@
 name: CI
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main
@@ -8,6 +9,7 @@ on:
       - '**.md'
       - '.github/**'
       - '!.github/workflows/*'
+
 
 jobs:
   build:
